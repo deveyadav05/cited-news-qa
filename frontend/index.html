@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang='en'>
+<head>
+<meta charset='utf-8'/>
+<meta name='viewport' content='width=device-width, initial-scale=1'/>
+<title>News Q&amp;A</title>
+<script crossorigin src='https://unpkg.com/react@18/umd/react.production.min.js'></script>
+<script crossorigin src='https://unpkg.com/react-dom@18/umd/react-dom.production.min.js'></script>
+<script src='https://unpkg.com/@babel/standalone/babel.min.js'></script>
+<style>
+:root { color-scheme: light dark; }
+* { box-sizing: border-box; }
+body { font-family: system-ui, sans-serif; margin: 0; background: #f6f7f9; color: #1a1a1a; }
+.wrap { max-width: 760px; margin: 0 auto; padding: 24px 16px 64px; }
+h1 { font-size: 22px; margin: 8px 0 4px; }
+.sub { color: #666; font-size: 14px; margin-bottom: 20px; }
+form { display: flex; gap: 8px; }
+input[type=text] { flex: 1; padding: 11px 12px; border: 1px solid #ccc; border-radius: 8px; font-size: 15px; }
+button { padding: 11px 16px; border: 0; border-radius: 8px; background: #2156d6; color: #fff; font-size: 15px; cursor: pointer; }
+button:disabled { opacity: .6; cursor: default; }
+.answer { background: #fff; border: 1px solid #e3e5e8; border-radius: 10px; padding: 16px; margin-top: 20px; line-height: 1.6; }
+.cite { display: inline-block; min-width: 16px; height: 16px; padding: 0 4px; margin: 0 1px; font-size: 11px; line-height: 16px; text-align: center; background: #2156d6; color: #fff; border-radius: 4px; text-decoration: none; vertical-align: super; }
+.mode { font-size: 12px; color: #777; margin-top: 10px; }
+.note { font-size: 12px; color: #a15c00; margin-top: 6px; }
+.section-title { font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: #888; margin: 24px 0 8px; }
+.bar { display: flex; height: 14px; border-radius: 7px; overflow: hidden; background: #eee; }
+.seg.pos { background: #2e9e5b; }
+.seg.neu { background: #b9bcc2; }
+.seg.neg { background: #d2453f; }
+.legend { font-size: 12px; color: #666; margin-top: 6px; }
+.muted { color: #999; }
+.card { background: #fff; border: 1px solid #e3e5e8; border-radius: 10px; padding: 14px; margin-bottom: 12px; }
+.title { font-weight: 600; text-decoration: none; color: #15315f; }
+.meta { font-size: 12px; color: #888; margin: 4px 0; }
+.ai { font-size: 14px; margin: 6px 0; }
+.desc { font-size: 14px; color: #333; margin: 6px 0; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.chip { font-size: 12px; background: #eef1f6; color: #44506b; padding: 2px 8px; border-radius: 12px; }
+.chip.tag { background: #e7f0ff; color: #2156d6; }
+.badge { font-size: 12px; padding: 2px 8px; border-radius: 12px; color: #fff; }
+.badge.positive { background: #2e9e5b; }
+.badge.neutral { background: #8a8f98; }
+.badge.negative { background: #d2453f; }
+.badge.muted { background: #d8dade; color: #555; }
+.error { background: #fdeceb; border: 1px solid #f3c2bf; color: #9c2820; padding: 12px; border-radius: 8px; margin-top: 16px; }
+</style>
+</head>
+<body>
+<div id='root'></div>
+<script type='text/babel'>
+const {useState} = React;
+
+function renderAnswer(text, sources){
+  const parts = String(text).split(/(\[\d+\])/g);
+  return parts.map(function(p, i){
+    const m = p.match(/^\[(\d+)\]$/);
+    if(m){
+      const id = parseInt(m[1], 10);
+      const src = sources.find(function(s){ return s.id === id; });
+      return <a key={i} className='cite' href={src && src.link ? src.link : '#'} target='_blank' rel='noreferrer' title={src ? src.title : ''}>{id}</a>;
+    }
+    return <span key={i}>{p}</span>;
+  });
+}
+
+function SentimentBar(props){
+  const s = props.sentiment;
+  if(!s){ return null; }
+  const c = s.counts;
+  const total = (c.positive + c.neutral + c.negative) || 1;
+  function seg(n, cls){ return <div className={'seg ' + cls} style={{width: (100 * n / total) + '%'}}></div>; }
+  return (
+    <div>
+      <div className='bar'>{seg(c.positive,'pos')}{seg(c.neutral,'neu')}{seg(c.negative,'neg')}</div>
+      <div className='legend'>positive {c.positive} \u00b7 neutral {c.neutral} \u00b7 negative {c.negative}</div>
+      {s.is_sample && <div className='legend muted'>sample \u2014 live sentiment requires a paid newsdata.io plan</div>}
+    </div>
+  );
+}
+
+function Article(props){
+  const a = props.a;
+  const tags = a.ai_tag ? [].concat(a.ai_tag) : [];
+  const keywords = a.keywords || [];
+  return (
+    <div className='card'>
+      <a className='title' href={a.link} target='_blank' rel='noreferrer'>{a.title || 'Untitled'}</a>
+      <div className='meta'>{a.source || 'unknown source'}{a.pubDate ? ' \u00b7 ' + a.pubDate : ''}</div>
+      {a.ai_summary
+        ? <div className='ai'>{a.ai_summary}</div>
+        : <div className='ai muted'>AI summary \u2014 requires a paid newsdata.io plan</div>}
+      {a.description && <div className='desc'>{a.description}</div>}
+      <div className='chips'>
+        {a.sentiment
+          ? <span className={'badge ' + a.sentiment}>{a.sentiment}</span>
+          : <span className='badge muted'>sentiment n/a</span>}
+        {tags.slice(0,3).map(function(t,i){ return <span key={'t'+i} className='chip tag'>{t}</span>; })}
+        {keywords.slice(0,6).map(function(k,i){ return <span key={'k'+i} className='chip'>{k}</span>; })}
+      </div>
+    </div>
+  );
+}
+
+function App(){
+  const [q, setQ] = useState('');
+  const [data, setData] = useState(null);
+  const [loading, setLoading] = useState(false);
+  const [err, setErr] = useState(null);
+
+  async function ask(e){
+    e.preventDefault();
+    if(!q.trim()){ return; }
+    setLoading(true); setErr(null); setData(null);
+    try{
+      const r = await fetch('/api/ask', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({question: q})
+      });
+      const j = await r.json();
+      if(!r.ok){ setErr(j.error || 'Request failed'); }
+      else { setData(j); }
+    }catch(ex){ setErr(String(ex)); }
+    finally{ setLoading(false); }
+  }
+
+  return (
+    <div className='wrap'>
+      <h1>News Q&amp;A</h1>
+      <div className='sub'>Ask about current events. Answers are built from live headlines via newsdata.io, with a citation for each claim.</div>
+      <form onSubmit={ask}>
+        <input type='text' value={q} placeholder='e.g. What is happening with interest rates?' onChange={function(e){ setQ(e.target.value); }} />
+        <button type='submit' disabled={loading}>{loading ? 'Asking\u2026' : 'Ask'}</button>
+      </form>
+
+      {err && <div className='error'>{err}</div>}
+
+      {data && (
+        <div>
+          <div className='answer'>
+            <div>{renderAnswer(data.answer, data.sources || [])}</div>
+            <div className='mode'>answer mode: {data.mode}</div>
+            {data.note && <div className='note'>{data.note}</div>}
+          </div>
+
+          <div className='section-title'>Sentiment of retrieved articles</div>
+          <SentimentBar sentiment={data.sentiment} />
+
+          <div className='section-title'>Sources ({(data.articles || []).length})</div>
+          {(data.articles || []).map(function(a, i){ return <Article key={i} a={a} />; })}
+        </div>
+      )}
+    </div>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById('root')).render(<App />);
+</script>
+</body>
+</html>
